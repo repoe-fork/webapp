@@ -9,7 +9,7 @@ test("sql ui refinement: language dropdown, explicit updates, and history", asyn
   const runQueryBtn = searchWidget.getByRole("button", { name: "Run Query" });
   
   // 1. Verify language dropdown
-  await expect(langDropdown).toBeVisible();
+  await expect(langDropdown).toBeVisible({ timeout: 60000 });
   await expect(langDropdown.locator("option")).toHaveCount(10); // English, French, German, etc.
   await expect(langDropdown).toHaveValue("English");
 

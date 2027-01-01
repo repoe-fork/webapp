@@ -81,7 +81,8 @@ export const test = base.extend({
       }
 
       const url = new URL(request.url());
-      if (!cacheableHosts.has(url.host)) {
+      const isSqlite = /\.sqlite(?:\.\d+)?$/.test(url.pathname);
+      if (isSqlite || !cacheableHosts.has(url.host)) {
         await route.continue();
         return;
       }

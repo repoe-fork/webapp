@@ -305,9 +305,42 @@ const ResultTable: FC<{ result: QueryExecResult }> = ({
 const SqlEditor: FC = () => {
   const { sql, setSql, setPage, worker, onRunQuery } = useContext(SQLContext);
   const [schema, setSchema] = useState<Record<string, { name: string; type: string }[]>>({});
-  const [relationsInfo, setRelationsInfo] = useState<
-    Record<string, { column: string; target: string }[]>
-  >({});
+  // Relations are looked up per table on first use; scanning the whole relations table up
+  // front is expensive over HTTP range requests and blocks other queries.
+  const relationsCache = useMemo(
+    () => new Map<string, Promise<{ column: string; target: string }[]>>(),
+    [worker],
+  );
+
+  const getRelations = useCallback(
+    (table: string) => {
+      const cache = relationsCache;
+      let relations = cache.get(table);
+      if (!relations) {
+        const fetched = (async () => {
+          const relSql = `SELECT DISTINCT source_column, target_table FROM relations WHERE source_table = '${table.replaceAll("'", "''")}'`;
+          let rows: any[] = [];
+          if (worker.db && typeof worker.db.query === "function") {
+            rows = await worker.db.query(relSql);
+          } else {
+            const stmt = worker.prepare(relSql);
+            while (stmt.step()) rows.push(stmt.getAsObject());
+            stmt.free();
+          }
+          return rows.map((row) => ({ column: row.source_column, target: row.target_table }));
+        })();
+        relations = fetched.catch((e) => {
+          console.warn("Failed to fetch relations info for autocompletion:", e);
+          // Allow a retry on the next completion
+          if (cache.get(table) === relations) cache.delete(table);
+          return [];
+        });
+        cache.set(table, relations);
+      }
+      return relations;
+    },
+    [worker, relationsCache],
+  );
 
   useEffect(() => {
     const fetchSchema = async () => {
@@ -366,31 +399,6 @@ const SqlEditor: FC = () => {
             newSchema[row.table_name].push({ name: row.column_name, type: row.type });
         }
         setSchema(newSchema);
-
-        // Fetch relations info for smart joins
-        const relInfoSql =
-          "SELECT DISTINCT source_table, source_column, target_table FROM relations";
-        let relRows: any[] = [];
-        try {
-          if (isVfs) {
-            relRows = await worker.db.query(relInfoSql);
-          } else {
-            const stmt = worker.prepare(relInfoSql);
-            while (stmt.step()) relRows.push(stmt.getAsObject());
-            stmt.free();
-          }
-          const newRelInfo: Record<string, { column: string; target: string }[]> = {};
-          for (const row of relRows) {
-            if (!newRelInfo[row.source_table]) newRelInfo[row.source_table] = [];
-            newRelInfo[row.source_table].push({
-              column: row.source_column,
-              target: row.target_table,
-            });
-          }
-          setRelationsInfo(newRelInfo);
-        } catch (e) {
-          console.warn("Failed to fetch relations info for autocompletion:", e);
-        }
       } catch (e) {
         console.warn("Failed to fetch database schema for autocompletion:", e);
       }
@@ -399,7 +407,7 @@ const SqlEditor: FC = () => {
   }, [worker]);
 
   const smartJoinCompletion = useCallback(
-    (context: CompletionContext): CompletionResult | null => {
+    async (context: CompletionContext): Promise<CompletionResult | null> => {
       // Match "JOIN" followed by optional whitespace and partial words
       const word = context.matchBefore(/JOIN[\s\w"']*$/i);
       if (!word) return null;
@@ -445,9 +453,11 @@ const SqlEditor: FC = () => {
       const effectiveTable = lastAlias || lastTable;
       const baseTable = lastTable; // The actual table name for relations lookup
 
-      if (!baseTable || !relationsInfo[baseTable]) return null;
+      if (!baseTable) return null;
+      const relations = await getRelations(baseTable);
+      if (!relations.length) return null;
 
-      const options = relationsInfo[baseTable].flatMap((rel) => {
+      const options = relations.flatMap((rel) => {
         const suggestions = [];
 
         // Find the column type
@@ -484,7 +494,7 @@ const SqlEditor: FC = () => {
         options,
       };
     },
-    [relationsInfo, schema],
+    [getRelations, schema],
   );
 
   const schemaForLang = useMemo(() => {
@@ -540,8 +550,7 @@ const SqlEditor: FC = () => {
     <div
       className="overflow-hidden rounded-md border border-slate-200 bg-white shadow-sm"
       data-testid="sql-editor"
-      data-schema-loaded={Object.keys(schema).length > 0}
-      data-relations-loaded={Object.keys(relationsInfo).length > 0}>
+      data-schema-loaded={Object.keys(schema).length > 0}>
       <CodeMirror
         value={sql}
         height="120px"

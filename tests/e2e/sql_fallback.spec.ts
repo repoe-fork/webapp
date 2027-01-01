@@ -5,7 +5,7 @@ test("sqlite viewer fallback and progress", async ({ page }) => {
   page.on("pageerror", (err) => console.error(`Browser error: ${err}`));
 
   // Intercept the sqlite request
-  await page.route("**/dat.sqlite", async (route) => {
+  await page.route("**/dat.sqlite*", async (route) => {
     // Fail Range requests to trigger fallback
     if (route.request().headers()["range"]) {
       console.log("Aborting Range request to trigger fallback");

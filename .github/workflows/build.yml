@@ -38,8 +38,8 @@ jobs:
         run: |
           mkdir -p public/poe1
           mkdir -p public/poe2
-          curl -o public/poe1/dat.sqlite https://repoe-fork.github.io/dat-export/poe1/dat.sqlite
-          curl -o public/poe2/dat.sqlite https://repoe-fork.github.io/dat-export/poe2/dat.sqlite
+          curl --fail -L -o public/poe1/dat.sqlite https://repoe-fork.github.io/dat-export/poe/dat.sqlite
+          curl --fail -L -o public/poe2/dat.sqlite https://repoe-fork.github.io/dat-export/poe2/dat.sqlite
       - name: install playwright browsers
         run: npx playwright install --with-deps
       - name: run e2e tests

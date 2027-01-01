@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
 const port = 3007;
+const sqlSpecs = /[\\/]sql(ite)?_[^\\/]*\.spec\.ts$/;
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -15,6 +16,15 @@ export default defineConfig({
     {
       name: "Google Chrome",
       use: { ...devices["Desktop Chrome"], channel: "chrome" },
+      testIgnore: sqlSpecs,
+    },
+    {
+      // SQL specs each open the remote database over HTTP range requests, which is slow when
+      // several run at once, so they run one at a time.
+      name: "Google Chrome SQL",
+      use: { ...devices["Desktop Chrome"], channel: "chrome" },
+      testMatch: sqlSpecs,
+      workers: 1,
     },
   ],
   webServer: {

@@ -8,9 +8,8 @@ test("sql smart join autocompletion", async ({ page }) => {
 
   const editor = page.getByTestId("sql-editor");
   
-  // Wait for schema and relations to be loaded
+  // Wait for the schema to be loaded; relations are fetched lazily when completing a JOIN
   await expect(editor).toHaveAttribute("data-schema-loaded", "true", { timeout: 30000 });
-  await expect(editor).toHaveAttribute("data-relations-loaded", "true", { timeout: 30000 });
 
   const content = editor.locator(".cm-content");
   
